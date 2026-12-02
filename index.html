@@ -761,6 +761,38 @@ function calcMoonPosition(lat, lon, date){
   return {elevation, azimuth};
 }
 
+function calcMoonPhase(date){
+  // Fase lunare: elongazione media Luna-Sole (Meeus semplificato)
+  const rad=Math.PI/180;
+  const JD=(date.getTime()/86400000)+2440587.5;
+  const T=(JD-2451545.0)/36525;
+  const D=297.8501921+445267.1114034*T-0.0018819*T*T;   // elongazione media
+  const M=134.9633964+477198.8675055*T;                 // anomalia media lunare
+  const Ms=357.5291092+35999.0502909*T;                 // anomalia media solare
+  // Angolo di fase (180 = luna nuova, 0 = luna piena)
+  let i=180-D-6.289*Math.sin(M*rad)+2.100*Math.sin(Ms*rad)
+    -1.274*Math.sin((2*D-M)*rad)-0.658*Math.sin(2*D*rad)
+    -0.214*Math.sin(2*M*rad)-0.110*Math.sin(D*rad);
+  i=((i%360)+360)%360;
+  const illum=(1-Math.cos(i*rad))/2;                    // frazione illuminata
+  // Crescente o calante: la frazione illuminata sta salendo o scendendo?
+  const JD2=JD+0.25, T2=(JD2-2451545.0)/36525;
+  const D2=297.8501921+445267.1114034*T2-0.0018819*T2*T2;
+  const M2=134.9633964+477198.8675055*T2, Ms2=357.5291092+35999.0502909*T2;
+  let i2=180-D2-6.289*Math.sin(M2*rad)+2.100*Math.sin(Ms2*rad)
+    -1.274*Math.sin((2*D2-M2)*rad)-0.658*Math.sin(2*D2*rad)
+    -0.214*Math.sin(2*M2*rad)-0.110*Math.sin(D2*rad);
+  i2=((i2%360)+360)%360;
+  const crescente=((1-Math.cos(i2*rad))/2)>illum;
+  let nome, emoji;
+  if(illum<0.02)                     {nome="Luna nuova";            emoji="🌑";}
+  else if(illum>0.98)                {nome="Luna piena";            emoji="🌕";}
+  else if(Math.abs(illum-0.5)<0.06)  {nome=crescente?"Primo quarto":"Ultimo quarto"; emoji=crescente?"🌓":"🌗";}
+  else if(illum<0.5)                 {nome=crescente?"Luna crescente":"Luna calante"; emoji=crescente?"🌒":"🌘";}
+  else                               {nome=crescente?"Gibbosa crescente":"Gibbosa calante"; emoji=crescente?"🌔":"🌖";}
+  return {nome, emoji, illum, crescente};
+}
+
 function renderAstro(d){
   if(!CUR||!wxData) return "";
   const now=new Date();
@@ -829,6 +861,7 @@ function renderAstro(d){
   const ln=locNow();
   const locTime=String(ln.getUTCHours()).padStart(2,"0")+":"+String(ln.getUTCMinutes()).padStart(2,"0");
   const cityShort=(CUR.name||"").split(",")[0];
+  const fase=calcMoonPhase(now);
 
   return `
   <div class="sun-arc-wrap">
@@ -864,6 +897,9 @@ function renderAstro(d){
   </div>
   <div class="sun-localtime" style="text-align:center;font-size:.82rem;color:var(--t3);margin:.2rem 0 .5rem">
     <i class="fa-regular fa-clock"></i> Ora locale a <strong style="color:var(--o2)">${cityShort}</strong>: <strong>${locTime}</strong>
+  </div>
+  <div class="sun-localtime" style="text-align:center;font-size:.82rem;color:var(--t3);margin:0 0 .5rem">
+    <span style="font-size:1.1rem">${fase.emoji}</span> <strong style="color:var(--o2)">${fase.nome}</strong> — illuminata al <strong>${Math.round(fase.illum*100)}%</strong>
   </div>
   ${isDay?`
   <div class="sun-dir">
@@ -2010,7 +2046,7 @@ document.getElementById("ibtn").addEventListener("click",async()=>{
 // ---------- AGGIORNAMENTO AUTOMATICO ----------
 // All'apertura e a ogni ritorno in primo piano, l'app chiede al server se
 // esiste una versione piu' recente e in quel caso si ricarica da sola.
-const VERSIONE="2026-11-16-1256";
+const VERSIONE="2026-12-02-1131";
 async function controllaVersione(){
   try{
     const r=await fetch("versione.json?t="+Date.now(),{cache:"no-store"});

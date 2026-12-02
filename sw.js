@@ -1,4 +1,4 @@
-const VERSIONE="2026-11-16-1256";
+const VERSIONE="2026-12-02-1131";
 const C="osm-"+VERSIONE;
 
 self.addEventListener("install",e=>{
